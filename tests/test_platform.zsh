@@ -145,6 +145,11 @@ print -r -- 'absent-stdin-entry' | ls
 print -r -- "LS_RC=$?"
 print -r -- 'visible-entry' | ls --stdin
 print -r -- "STDIN_RC=$?"
+print -r -- 'absent-stdin-entry' | ll --sort size
+print -r -- "LL_RC=$?"
+: > 'another-entry'
+ll_stdin=$(print -r -- 'another-entry' | ll --stdin)
+print -r -- "LL_STDIN=$ll_stdin"
 ( l. ) > "$3" 2>&1
 print -r -- "EMPTY_DOTFILES_RC=$?"
 [[ ! -s "$3" ]] && print -r -- EMPTY_DOTFILES_OUTPUT
@@ -154,6 +159,8 @@ EOF
     out=$(zsh --no-globalrcs -f "$inner" "$ZSH_CONF" "$listing" "$T_SCRATCH/empty-dotfiles.log" 2>&1)
     assert_contains "$out" $'visible-entry\nLS_RC=0' "ls without an operand lists the current directory with piped stdin"
     assert_contains "$out" $'visible-entry\nSTDIN_RC=0' "ls --stdin can still read filenames explicitly"
+    assert_contains "$out" $'visible-entry\nLL_RC=0' "ll with options lists the current directory with piped stdin"
+    assert_contains "${out#*LL_STDIN=}" "another-entry" "ll --stdin can still read filenames explicitly"
     assert_contains "$out" "EMPTY_DOTFILES_RC=0" "l. succeeds when the directory has no dotfiles"
     assert_contains "$out" EMPTY_DOTFILES_OUTPUT "l. prints nothing when the directory has no dotfiles"
     assert_contains "$out" ".hidden-entry" "l. still lists dotfiles when present"

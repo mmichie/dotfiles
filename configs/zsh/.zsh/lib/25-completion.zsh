@@ -18,6 +18,7 @@ autoload -Uz compinit
 _setup_compinit_cache() {
     local -a _fpath_stamps _fpath_dirs _fpath_mtime _reval_recent
     local _fpath_dir _fpath_fingerprint _fpath_recorded _compinit_rebuild
+    local _compdump_complete=0
     # The fingerprint is the fpath LIST plus each entry's directory mtime. The
     # list alone is not enough: -C never rescans directory contents, so a
     # completion file dropped into an already-listed dir (nix's
@@ -71,10 +72,9 @@ _setup_compinit_cache() {
         compinit -C -d "$ZSH_COMPDUMP"
         # Self-heal: -C trusts the dump blindly, and the fingerprint cannot see
         # corruption — a truncated/garbled dump (crashed shell, disk damage)
-        # would otherwise break completion in EVERY future shell. An intact
-        # dump always populates _comps; empty means the load failed, so fall
-        # through to the full rebuild below.
-        if (( ${#_comps} > 0 )); then
+        # can leave _comps populated while dropping the autoload declarations.
+        # The marker at the end confirms that the whole file was sourced.
+        if (( _compdump_complete && ${#_comps} > 0 )); then
             _compinit_rebuild=0
             # One-time backfill after deploys: compile the dump if no wordcode yet.
             [[ -f "$ZSH_COMPDUMP.zwc" ]] || zcompile "$ZSH_COMPDUMP" 2>/dev/null
@@ -85,7 +85,7 @@ _setup_compinit_cache() {
         # header comment. The mtime is stripped off each recorded line at the
         # LAST colon, so a path containing a colon still compares whole.
         compinit -C -d "$ZSH_COMPDUMP"
-        if (( ${#_comps} > 0 )); then
+        if (( _compdump_complete && ${#_comps} > 0 )); then
             _compinit_rebuild=0
             _reval_recent=("$ZSH_COMPDUMP.revalidating"(N.ms-120))
             if (( ${#_reval_recent} == 0 )); then
@@ -107,8 +107,9 @@ _setup_compinit_cache() {
 # Full rebuild under the caller's cache lock. The fingerprint is passed in so
 # the sidecar records exactly the list the caller compared against.
 _rebuild_compdump() {
-    command rm -f "$ZSH_COMPDUMP" "$ZSH_COMPDUMP.zwc"
-    compinit -i -d "$ZSH_COMPDUMP"
+    command rm -f "$ZSH_COMPDUMP" "$ZSH_COMPDUMP.zwc" || return
+    compinit -i -d "$ZSH_COMPDUMP" || return
+    print -r -- '_compdump_complete=1' >> "$ZSH_COMPDUMP" || return
     zcompile "$ZSH_COMPDUMP" 2>/dev/null
     print -r -- "$1" >| "$ZSH_COMPDUMP.fpath"
 }

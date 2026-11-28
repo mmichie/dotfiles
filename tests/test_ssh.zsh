@@ -118,8 +118,15 @@ fi
 
 # ── Agent socket resolves under the same home ssh uses for ~ ─────────
 typeset pwdir="${ukhf[1]%/.ssh/known_hosts}"
-assert_eq "$(sg wintermute identityagent)" \
+assert_eq "$(SSH_AUTH_SOCK= sg wintermute identityagent)" \
     "$pwdir/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" \
-    "IdentityAgent resolves to the 1Password socket under ~"
+    "with no ambient socket, IdentityAgent resolves to the 1Password socket under ~"
+if [[ -n "$T_AGENT_SOCK" ]]; then
+    typeset selected_agent="$(SSH_AUTH_SOCK="$T_AGENT_SOCK" sg wintermute identityagent)"
+    [[ "$selected_agent" == SSH_AUTH_SOCK ]] && selected_agent="$T_AGENT_SOCK"
+    assert_eq "$selected_agent" "$T_AGENT_SOCK" "the base SSH config uses the socket supplied by the shell"
+else
+    t_skip "base SSH config uses the ambient agent" "no unix socket listener (zsocket)"
+fi
 
 t_finish

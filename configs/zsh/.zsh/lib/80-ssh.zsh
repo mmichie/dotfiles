@@ -23,6 +23,7 @@ typeset -ga AGENT_FORWARDED_GLOBS=(
     "/tmp/auth-agent*/listener.sock"
 )
 zmodload zsh/net/socket
+(( $+functions[_with_cache_lock] )) || source "${${(%):-%x}:A:h}/24-cache-lock.zsh"
 
 # Export SSH_AUTH_SOCK pointing at a 1Password agent if one is running.
 # Returns 0 on hit, 1 on miss.
@@ -73,10 +74,22 @@ _find_live_forwarded_socket() {
 # A connect, not ssh-add -l: a keyless agent is alive, and restarting on
 # one leaked a fresh agent per shell on machines with no id_* keys to add.
 _ensure_local_agent() {
+    local started_agent=0
+    [[ -d "${AGENT_SOCKET:h}" && -d "${AGENT_INFO:h}" ]] || _prepare_agent_dir || return
+    _with_cache_lock "$AGENT_SOCKET" _ensure_local_agent_locked || return
+    # Key loading may prompt for a passphrase. Release the startup lock so
+    # other shells can use the new agent while that happens.
+    if (( started_agent )); then
+        add_ssh_keys
+    fi
+}
+
+_ensure_local_agent_locked() {
     if _agent_alive "$AGENT_SOCKET"; then
         [[ ! -s "$AGENT_INFO" ]] || source "$AGENT_INFO"
     else
-        restart_ssh_agent
+        _start_local_agent || return
+        started_agent=1
     fi
 }
 
@@ -112,9 +125,17 @@ handle_ssh_agent() {
 }
 
 restart_ssh_agent() {
-    mkdir -p "${AGENT_SOCKET:h}" "${AGENT_INFO:h}" || return
-    chmod 700 "${AGENT_SOCKET:h}" "${AGENT_INFO:h}" || return
+    _prepare_agent_dir || return
+    _with_cache_lock "$AGENT_SOCKET" _start_local_agent || return
+    add_ssh_keys
+}
 
+_prepare_agent_dir() {
+    mkdir -p "${AGENT_SOCKET:h}" "${AGENT_INFO:h}" || return
+    chmod 700 "${AGENT_SOCKET:h}" "${AGENT_INFO:h}"
+}
+
+_start_local_agent() {
     # -e/-L, not -S: any stale file at the socket path (plain file, dead
     # symlink) makes ssh-agent's bind fail.
     if [[ -e "$AGENT_SOCKET" || -L "$AGENT_SOCKET" ]]; then
@@ -125,9 +146,7 @@ restart_ssh_agent() {
     local agent_info
     agent_info=$(ssh-agent -s -a "$AGENT_SOCKET") || return
     print -r -- "$agent_info" > "$AGENT_INFO" || return
-    source "$AGENT_INFO" || return
-
-    add_ssh_keys
+    source "$AGENT_INFO"
 }
 
 add_ssh_keys() {
@@ -155,8 +174,7 @@ init_ssh() {
 
     # No 1Password — fall back to managed ssh-agent. Use zsh :h modifier
     # instead of $(dirname ...) subshells.
-    mkdir -p "${AGENT_SOCKET:h}" "${AGENT_INFO:h}" || return
-    chmod 700 "${AGENT_SOCKET:h}" "${AGENT_INFO:h}" || return
+    _prepare_agent_dir || return
     handle_ssh_agent
 }
 

@@ -32,28 +32,38 @@ setup_eza() {
 
     # Core eza aliases with standard formatting
     alias ls='_ls_command'  # Override ls with our custom function
-    alias ll='eza --long --header --icons --git --group-directories-first'
-    alias la='eza --long --header --icons --git --group-directories-first --all'
-    alias lt='eza --tree --level=2 --icons'
-    alias ltt='eza --tree --level=3 --icons'
-    alias lttt='eza --tree --level=4 --icons'
-    alias l='eza --long --header --icons --git --group-directories-first'
+    alias ll='_eza_listing --long --header --icons --git --group-directories-first'
+    alias la='_eza_listing --long --header --icons --git --group-directories-first --all'
+    alias lt='_eza_listing --tree --level=2 --icons'
+    alias ltt='_eza_listing --tree --level=3 --icons'
+    alias lttt='_eza_listing --tree --level=4 --icons'
+    alias l='_eza_listing --long --header --icons --git --group-directories-first'
     alias l.='_ls_dotfiles'
 
     # Simple alias for the common pattern
-    alias lstr='eza --long --all --sort=modified --reverse'
+    alias lstr='_eza_listing --long --all --sort=modified --reverse'
 
     # Additional aliases for different views
-    alias lm='eza --long --header --icons --git --sort=modified'
-    alias lk='eza --long --header --icons --git --sort=size'
-    alias lc='eza --long --header --icons --git --sort=created'
-    alias lx='eza --long --header --icons --git --sort=extension'
-    alias lr='eza --long --header --icons --git --recurse'
-    alias ld='eza --only-dirs --icons'
+    alias lm='_eza_listing --long --header --icons --git --sort=modified'
+    alias lk='_eza_listing --long --header --icons --git --sort=size'
+    alias lc='_eza_listing --long --header --icons --git --sort=created'
+    alias lx='_eza_listing --long --header --icons --git --sort=extension'
+    alias lr='_eza_listing --long --header --icons --git --recurse'
+    alias ld='_eza_listing --only-dirs --icons'
 
     # Git-specific aliases
-    alias lg='eza --long --header --icons --git --git-ignore'
-    alias lsg='eza --long --header --icons --git --git-ignore --sort=size'
+    alias lg='_eza_listing --long --header --icons --git --git-ignore'
+    alias lsg='_eza_listing --long --header --icons --git --git-ignore --sort=size'
+}
+
+_eza_listing() {
+    if [[ -t 0 ]] || (( ${@[(Ie)--stdin]} )); then
+        eza "$@"
+    else
+        # eza reads stdin when its operand list is empty. Supply "." as
+        # that fallback and let eza itself parse options and explicit paths.
+        EZA_STDIN_SEPARATOR=$'\n' eza "$@" <<< .
+    fi
 }
 
 _ls_dotfiles() {

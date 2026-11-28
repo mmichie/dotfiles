@@ -488,6 +488,51 @@ assert_contains "$out" "START_RC=7 SOCK=unset PID=unset" "failed startup propaga
 assert_contains "$out" NO_STABLE_LINK "failed startup does not publish a socket link"
 assert_contains "$out" INFO_PRESERVED "failed startup does not replace agent info with partial output"
 
+# Pause the first starter until the second shell either attempts the lock or
+# also sees a missing agent. The agent stub only writes scratch files.
+typeset race_home="$(make_sandbox_home)"
+out=$(run_sandbox_zsh "$race_home" '
+    setopt no_bgnice
+    zmodload zsh/zselect || exit 1
+    AGENT_SOCKET="$HOME/race-socket"
+    AGENT_INFO="$HOME/race-info"
+    functions[_real_test_lock]=$functions[_with_cache_lock]
+    _with_cache_lock() {
+        [[ "$worker" == second ]] && print -r -- ready > "$HOME/contender"
+        _real_test_lock "$@"
+    }
+    _agent_alive() {
+        [[ -f "$1" ]] && return 0
+        [[ "$worker" == second ]] && print -r -- ready > "$HOME/contender"
+        return 1
+    }
+    _wait_for_race_file() {
+        local attempt
+        for attempt in {1..200}; do
+            [[ -f "$1" ]] && return 0
+            zselect -t 1
+        done
+        return 1
+    }
+    ssh-agent() {
+        print -r -- "$worker" >> "$HOME/agent-starts"
+        if [[ "$worker" == first ]]; then
+            print -r -- ready > "$HOME/starter"
+            _wait_for_race_file "$HOME/contender" || return 1
+        fi
+        print -r -- socket > "$AGENT_SOCKET"
+        print -r -- "export SSH_AGENT_PID=1234"
+    }
+    ( worker=first; _ensure_local_agent ) &
+    first=$!
+    _wait_for_race_file "$HOME/starter" || exit 1
+    ( worker=second; _ensure_local_agent ) &
+    second=$!
+    wait "$first" && wait "$second" || exit 1
+    print -r -- "AGENT_STARTS=$(<"$HOME/agent-starts")" END_RACE
+' 2>&1)
+assert_contains "$out" "AGENT_STARTS=first END_RACE" "concurrent local fallback launches only one ssh-agent"
+
 # ── Forwarded-agent link follows any login path (lib/80-ssh.zsh) ─────
 # Bug: ~/.ssh/ssh_auth_sock, the one SSH_AUTH_SOCK every pane exports, was
 # repointed only by ~/.ssh/rc, which sshd runs and Tailscale SSH does not

@@ -30,6 +30,11 @@ Host homelab
     ForwardAgent yes
     IdentityFile ~/.ssh/1password-twisted.pub
 
+# Use the agent selected by the shell when it has a socket. Keep the
+# direct 1Password path for clients launched without an agent environment.
+Match exec "test -S \"$SSH_AUTH_SOCK\""
+    IdentityAgent SSH_AUTH_SOCK
+
 Host *
     IdentityAgent "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
     AddKeysToAgent no

@@ -128,6 +128,19 @@ else
     t_fail "corrupt compinit dump heals" "precondition: cold boot wrote no dump"
 fi
 
+# A syntactically valid prefix of the dump can populate _comps without
+# executing the autoload declarations at the end.
+if [[ -s "$dump" ]]; then
+    awk '1; /^\)/ { exit }' "$dump" > "$T_SCRATCH/partial-compdump"
+    mv "$T_SCRATCH/partial-compdump" "$dump"
+    command rm -f "$dump.zwc"
+    out=$(run_sandbox_zsh "$sb" '
+        print -r -- "PARTIAL_CD=${_comps[cd]} CALLABLE=${+functions[_cd]}"
+    ' 2>/dev/null)
+    assert_contains "$out" "PARTIAL_CD=_cd CALLABLE=1" \
+        "a truncated dump with mappings but no autoload declarations is rebuilt"
+fi
+
 # ── New completion file in an already-listed fpath dir ───────────────
 # compinit -C never rescans directory CONTENTS, so the fpath fingerprint
 # has to carry each entry's mtime: dropping a completion into a dir that is
