@@ -23,6 +23,13 @@ EOF
 # a .env written on Windows must load with the \r stripped, not exported
 # into values.
 printf 'CRLF=windows\r\nCRLFQ="quoted value"\r\n' >> "$fixture"
+typeset incompatible_fixture="$T_SCRATCH/incompatible.env"
+cat > "$incompatible_fixture" <<'EOF'
+argv=synthetic
+AFTER_ARRAY=loaded
+status=synthetic
+AFTER_READONLY=loaded
+EOF
 
 # Inner script: source platform -> options -> environment (same order as
 # .zshrc, so EXTENDED_GLOB is on), parse the fixture, dump results.
@@ -44,11 +51,13 @@ print -r -- "TRAIL=${TRAIL-unset}"
 print -r -- "CRLF_LEN=${#CRLF}"
 print -r -- "CRLFQ_LEN=${#CRLFQ}"
 print -r -- "MISSING_RC=$(_parse_env_file /nonexistent/file; print -rn -- $?)"
+_parse_env_file "$3" 1
+print -r -- "PARTIAL_RC=$? ARRAY=${AFTER_ARRAY:-missing} READONLY=${AFTER_READONLY:-missing}"
 EOF
 
 typeset sb='' out=''
 sb="$(make_sandbox_home)"
-out=$(HOME="$sb" zsh --no-globalrcs -f "$inner" "$ZSH_CONF" "$fixture" 2>&1)
+out=$(HOME="$sb" zsh --no-globalrcs -f "$inner" "$ZSH_CONF" "$fixture" "$incompatible_fixture" 2>&1)
 
 assert_contains "$out" $'\nA=1'         "single-char key loads (regression)"
 assert_contains "$out" "Loaded: A"      "verbose mode reports single-char key"
@@ -67,5 +76,9 @@ assert_not_contains "$out" "Loaded: FOO-BAR"   "invalid key name skipped (regres
 assert_not_contains "$out" "not valid"         "no export errors from invalid keys"
 assert_not_contains "$out" "COMMENT"           "comments ignored"
 assert_not_contains "$out" "NOT A VALID LINE"  "garbage lines ignored"
+assert_contains "$out" "PARTIAL_RC=1 ARRAY=loaded READONLY=loaded" \
+    "incompatible shell variables report failure and leave later assignments loaded"
+assert_not_contains "$out" "Loaded: argv" "verbose mode does not claim an array was exported"
+assert_not_contains "$out" "Loaded: status" "verbose mode does not claim a read-only variable was exported"
 
 t_finish

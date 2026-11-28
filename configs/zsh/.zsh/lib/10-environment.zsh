@@ -7,12 +7,14 @@
 # Parse a .env file and export its vars. Second arg (optional): set to 1
 # to echo each loaded var name. Strips a single matching pair of outer
 # quotes (double or single) from values; preserves quotes elsewhere.
+# Report incompatible shell variables and keep reading the file.
 _parse_env_file() {
     [[ -f "$1" ]] || return 1
+    zmodload zsh/parameter || return
 
-    # Keep the input line and value in $3 and $4 so imported keys cannot
-    # overwrite parser locals or disappear when the function returns.
-    set -- "$1" "${2:-0}" '' ''
+    # Keep the input line, value, and result in $3 through $5 so imported
+    # keys cannot overwrite parser locals or disappear on return.
+    set -- "$1" "${2:-0}" '' '' 0
     while IFS= read -r 'argv[3]' || [[ -n "$3" ]]; do
         # CRLF tolerance: a .env written on Windows (or by a CRLF-happy
         # editor) would otherwise export values with a trailing \r.
@@ -22,6 +24,14 @@ _parse_env_file() {
         # ksh-style `*(...)` this replaced means something else in zsh and
         # rejected single-char keys while passing names like FOO-BAR.
         [[ "$3" = [A-Za-z_][A-Za-z0-9_]#=* ]] || continue
+
+        case "${parameters[${3%%=*}]}" in
+            array*|association*|*-readonly|*-readonly-*)
+                print -ru2 -- ".env: cannot export ${3%%=*} as a writable scalar"
+                argv[5]=1
+                continue
+                ;;
+        esac
 
         argv[4]="${3#*=}"
 
@@ -35,7 +45,7 @@ _parse_env_file() {
             print -r -- "Loaded: ${3%%=*}"
         fi
     done < "$1" || return
-    return 0
+    return "$5"
 }
 
 # Personal time zone only where the system has none: UTC servers and

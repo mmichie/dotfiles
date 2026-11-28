@@ -1,4 +1,9 @@
 # Display a pretty tree view of a directory
 tre() {
     tree -aC -I '.git|node_modules|bower_components' --dirsfirst "$@" | less -FRNX
+    local -a pipeline_status=("${pipestatus[@]}")
+    (( pipeline_status[2] )) && return "${pipeline_status[2]}"
+    # Quitting less early can close the pipe while tree is still writing.
+    (( pipeline_status[1] == 141 )) && return 0
+    return "${pipeline_status[1]}"
 }

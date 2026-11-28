@@ -387,6 +387,7 @@ fpath=("$1/.zsh/functions" $fpath)
 autoload -Uz mkcd
 cd "$2"
 mkcd a/b/c && print -r -- "PWD_TAIL=${PWD#$2}"
+mkcd - && print -r -- "DASH_PWD=${PWD#$2}"
 mkcd >/dev/null 2>&1 || print -r -- "NOARG_RC=$?"
 mkcd x y >/dev/null 2>&1 || print -r -- "TWOARG_RC=$?"
 EOF
@@ -394,6 +395,7 @@ typeset mkcdwork="$T_SCRATCH/mkcdwork"
 mkdir -p "$mkcdwork"
 out=$(zsh --no-globalrcs -f "$inner" "$ZSH_CONF" "$mkcdwork" 2>&1)
 assert_contains "$out" "PWD_TAIL=/a/b/c" "mkcd creates nested dir and cds into it"
+assert_contains "$out" "DASH_PWD=/a/b/c/-" "mkcd enters a directory literally named -"
 assert_contains "$out" "NOARG_RC=1"      "mkcd with no args fails"
 assert_contains "$out" "TWOARG_RC=1"     "mkcd with two args fails"
 

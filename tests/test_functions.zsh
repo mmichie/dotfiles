@@ -242,7 +242,11 @@ for tool in curl open python3 ssh; do
     make_stub "$wrapbin" "$tool" "printf '%s %s\\n' $tool \"\$*\""
 done
 make_stub "$wrapbin" tmux 'printf "tmux TMUX=[%s] %s\n" "$TMUX" "$*"'
-make_stub "$wrapbin" tree 'printf "tree %s\n" "$*"'
+make_stub "$wrapbin" tree 'case "$*" in
+    *missing-dir) exit 2 ;;
+    *pager-closed) kill -s PIPE "$$" ;;
+esac
+printf "tree %s\n" "$*"'
 # less passes its input through, so the probe sees both ends of tre's pipe.
 make_stub "$wrapbin" less 'printf "less %s\n" "$*"
 while IFS= read -r line; do printf "%s\n" "$line"; done'
@@ -263,6 +267,10 @@ server 9001
 sshtunnel jumphost 5432 15432
 TMUX=/tmp/outer,1,0 tnest -d
 tre somedir
+tre missing-dir
+print -r -- "TRE_MISSING_RC=$?"
+tre pager-closed
+print -r -- "TRE_PAGER_CLOSED_RC=$?"
 print -r -- "ZTOP_DEFAULT=${$(ztop | wc -l)//[[:space:]]/}"
 print -r -- "ZTOP_THREE=${(j:,:)${(f)$(ztop 3)}}"
 EOF
@@ -278,6 +286,8 @@ assert_contains "$out" "tmux TMUX=[] -L nested new-session -A -s nested -d" \
 assert_contains "$out" "less -FRNX" "tre pages through less"
 assert_contains "$out" "tree -aC -I .git|node_modules|bower_components --dirsfirst somedir" \
     "tre lists hidden files and skips VCS and dependency trees"
+assert_contains "$out" "TRE_MISSING_RC=2" "tre reports a tree failure even when the pager succeeds"
+assert_contains "$out" "TRE_PAGER_CLOSED_RC=0" "tre succeeds when closing the pager interrupts tree"
 assert_contains "$out" $'ZTOP_DEFAULT=10\n' "ztop shows ten directories by default"
 assert_contains "$out" "ZTOP_THREE=/dir1,/dir2,/dir3" "ztop takes a count"
 

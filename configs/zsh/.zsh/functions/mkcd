@@ -4,5 +4,8 @@ mkcd() {
         echo "Usage: mkcd <dir>" >&2
         return 1
     fi
-    mkdir -p "$1" && cd "$1"
+    local dir="$1"
+    # A leading sign can be read as a cd option or a directory-stack entry.
+    [[ "$dir" == [-+]* ]] && dir="./$dir"
+    mkdir -p -- "$dir" && cd -- "$dir"
 }
