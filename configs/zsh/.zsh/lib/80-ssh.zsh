@@ -29,7 +29,7 @@ zmodload zsh/net/socket
 _use_1password_socket_if_present() {
     local sock
     for sock in "$ONEPASSWORD_SOCKET_MACOS" "$ONEPASSWORD_SOCKET_LINUX"; do
-        if [[ -S "$sock" ]]; then
+        if [[ -S "$sock" ]] && _agent_alive "${sock:A}"; then
             export SSH_AUTH_SOCK="$sock"
             return 0
         fi

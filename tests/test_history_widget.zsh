@@ -25,6 +25,12 @@ else
     path=("$5")
     fc -p
     HISTSIZE=100
+    if [[ "$backend" == failing ]]; then
+        atuin() {
+            print -rn -- 'echo WIDGET_MATCH partial Atuin output'$'\0'
+            return 7
+        }
+    fi
 fi
 fzf() {
     if [[ "$mode" == cancel ]]; then
@@ -38,7 +44,7 @@ fzf() {
 probe() {
     # A second insertion commits the preceding event to the history array
     # in this scripted shell. The unrelated event must not be selected.
-    if [[ "$backend" == fallback ]]; then
+    if [[ "$backend" != atuin ]]; then
         print -s -- "$multi"
         print -s -- 'echo unrelated history event'
     fi
@@ -62,7 +68,7 @@ EOF
 typeset fallbackbin="$T_SCRATCH/fallback-bin"
 mkdir -p "$fallbackbin"
 ln -s "${commands[sed]}" "$fallbackbin/sed"
-for backend in atuin fallback; do
+for backend in atuin fallback failing; do
     for mode in cancel multiline; do
         if out=$(run_under_pty zsh --no-globalrcs -f -i "$inner" "$ZSH_CONF" "${commands[fzf]}" "$backend" "$mode" "$fallbackbin"); then
             if [[ "$out" == *RESULT=PASS* ]]; then

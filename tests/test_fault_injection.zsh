@@ -392,11 +392,15 @@ fi
 # boot must be clean — mv-atomic caches plus quarantine make corruption
 # at worst a one-boot event.
 sb="$(make_sandbox_home)"
-typeset -i n
+typeset -i n pid
+typeset -a cold_boot_pids
 for n in 1 2 3 4 5 6; do
     ( run_sandbox_zsh "$sb" 'print -r -- M_END' > "$T_SCRATCH/cc$n.out" 2>/dev/null ) &
+    cold_boot_pids+=($!)
 done
-wait
+for pid in $cold_boot_pids; do
+    wait "$pid"
+done
 typeset -i completed=0
 for n in 1 2 3 4 5 6; do
     grep -q "M_END" "$T_SCRATCH/cc$n.out" && (( completed++ ))

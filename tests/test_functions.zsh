@@ -104,6 +104,7 @@ printf "du %s\n" "$*"'
 work="$T_SCRATCH/fswork"
 mkdir -p "$work"
 : > "$work/.hidden"
+: > "$work/..hidden"
 : > "$work/visible"
 inner="$T_SCRATCH/fs.zsh"
 cat > "$inner" <<'EOF'
@@ -116,10 +117,10 @@ fs
 EOF
 out=$(DU_B_RC=0 zsh --no-globalrcs -f "$inner" "$ZSH_CONF" "$dubin" "$work" 2>&1)
 assert_contains "$out" "du -sbh -- named" "fs passes its arguments to GNU du with -sbh"
-assert_contains "$out" "du -sbh -- .hidden ./visible" "fs with no arguments sizes every entry, dotfiles included"
+assert_contains "$out" "du -sbh -- ..hidden .hidden ./visible" "fs sizes all entries, including names beginning with two dots"
 out=$(DU_B_RC=1 zsh --no-globalrcs -f "$inner" "$ZSH_CONF" "$dubin" "$work" 2>&1)
 assert_contains "$out" "du -sh -- named" "fs falls back to -sh where du has no -b (BSD)"
-assert_contains "$out" "du -sh -- .hidden ./visible" "the BSD fallback also covers the no-argument form"
+assert_contains "$out" "du -sh -- ..hidden .hidden ./visible" "the BSD fallback also sizes names beginning with two dots"
 
 # ── gz: size report and usage ─────────────────────────────────────────
 if have gzip; then

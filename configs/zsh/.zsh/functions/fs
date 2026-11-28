@@ -8,6 +8,6 @@ fs() {
     if (( $# )); then
         du $arg -- "$@"
     else
-        du $arg -- .[^.]*(N) ./*(N)
+        du $arg -- .*(N) ./*(N^D)
     fi
 }

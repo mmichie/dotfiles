@@ -1,10 +1,7 @@
 #!/bin/zsh
 
-# fzf's shell integration (fzf-file-widget, fzf-cd-widget, history widget)
-# is sourced from a cache in 50-integrations.zsh — `source <(fzf --zsh)`
-# here cost a fork+exec every shell. bindkey happily binds widget names
-# before the widgets exist (resolution happens at keypress), so binding ^T
-# and alt-c below works even though fzf's script loads two modules later.
+# fzf-backed bindings are installed in 50-integrations.zsh after its
+# cached init has registered the widgets.
 
 # Prefix-aware history search (zsh built-in widgets). Typing a prefix then
 # up/down searches for history entries starting with it.
@@ -48,13 +45,6 @@ setup_readline() {
 
     # Edit current command line in $EDITOR
     _bind '^X^E' edit-command-line
-
-    # fzf widgets (^R is rebound to atuin-fzf-history in 50-integrations.zsh
-    # after that widget is registered)
-    if command -v fzf &>/dev/null; then
-        _bind '^T' fzf-file-widget
-        _bind '^[c' fzf-cd-widget
-    fi
 
     # tmux-sessionizer for quick project switching (-s = string binding)
     if command -v tmux-sessionizer &>/dev/null; then

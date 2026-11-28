@@ -18,7 +18,14 @@ typeset -gi _t_pass=0 _t_fail=0 _t_skip=0
 # paths breaks ${PWD#$prefix} comparisons after cd normalizes it away.
 typeset -g T_SCRATCH
 T_SCRATCH="$(mktemp -d "${${TMPDIR:-/tmp}%/}/zsh-tests.XXXXXXXX")" || exit 99
-trap 'rm -rf "$T_SCRATCH"' EXIT
+_cleanup_test_scratch() {
+    if [[ -n "$T_AGENT_DRAIN_PID" ]]; then
+        kill "$T_AGENT_DRAIN_PID" 2>/dev/null
+        wait "$T_AGENT_DRAIN_PID" 2>/dev/null
+    fi
+    rm -rf "$T_SCRATCH"
+}
+trap '_cleanup_test_scratch' EXIT
 
 # Coverage runs (tests/coverage.zsh) export ZSH_TEST_COVERAGE, a directory
 # whose bin/zsh is a tracing shim. It goes first on PATH here, after this
@@ -77,7 +84,7 @@ t_finish() {
 # The sandbox gets its own tmp/ (handed to the shell as TMPDIR — keeps any
 # tool that prunes its TMPDIR-derived runtime dir away from harness state)
 # and 1Password agent-socket symlinks pointing at the dummy listener, so
-# lib/80-ssh.zsh takes its earliest exit and never probes or spawns agents.
+# lib/80-ssh.zsh selects the dummy rather than spawning a real agent.
 make_sandbox_home() {
     local h
     h="$(mktemp -d "$T_SCRATCH/home.XXXXXX")" || return 1
@@ -94,14 +101,27 @@ make_sandbox_home() {
     print -r -- "$h"
 }
 
-# Dummy listening unix socket so sourcing lib/80-ssh.zsh sees a "live" agent
-# at $SSH_AUTH_SOCK and never spawns a real ssh-agent from a test run.
-# The listener fd stays open for the life of the test process.
-typeset -g T_AGENT_SOCK=""
+# Accept connections so repeated liveness checks cannot fill the backlog.
+_drain_test_socket() {
+    local fd
+    while zsocket -a "$1" 2>/dev/null; do
+        fd=$REPLY
+        exec {fd}>&-
+    done
+}
+
+# Dummy listener for repeatable agent selection during shell startup.
+typeset -g T_AGENT_SOCK="" T_AGENT_DRAIN_PID=""
 make_agent_sock() {
     [[ -n "$T_AGENT_SOCK" ]] && return 0
+    setopt localoptions no_bgnice
+    local listener_fd
     zmodload zsh/net/socket 2>/dev/null || return 1
     zsocket -l "$T_SCRATCH/agent.sock" 2>/dev/null || return 1
+    listener_fd=$REPLY
+    _drain_test_socket "$listener_fd" &
+    T_AGENT_DRAIN_PID=$!
+    exec {listener_fd}>&-
     T_AGENT_SOCK="$T_SCRATCH/agent.sock"
 }
 
@@ -197,9 +217,6 @@ make_stub() {
 }
 
 # Initialize the shared agent infrastructure ONCE, in the main test process.
-# Calling these lazily from inside $(...) captures would set the globals and
-# hold the listener fd in a throwaway subshell: the socket file outlives it,
-# every later bind fails with "address in use", and sandboxes silently lose
-# their agent shielding.
+# The socket and drain job must be owned by the main test process.
 make_agent_sock
 _make_agent_stubs

@@ -1,5 +1,5 @@
-# ZLE widget: search shell history with fzf. Falls back to `fc` when atuin
-# isn't installed. Registered via `zle -N` in lib/50-integrations.zsh; this
+# ZLE widget: search shell history with fzf. Uses zsh history when Atuin
+# is unavailable or its search fails. Registered in lib/50-integrations.zsh; this
 # file is loaded on first ^R press.
 atuin-fzf-history() {
     # Pick a real clipboard binary for the ctrl-y binding: fzf's
@@ -16,7 +16,7 @@ atuin-fzf-history() {
         copy="xsel --clipboard --input"
     fi
 
-    local selected
+    local selected records event
     # NUL-delimited records preserve multiline commands, including trailing
     # newlines that command substitution would otherwise strip from output.
     # The fallback uses zsh's history array so no event numbers or multiline
@@ -24,11 +24,12 @@ atuin-fzf-history() {
     selected=$(
         setopt pipefail
         {
-            if command -v atuin &>/dev/null; then
-                atuin search --cmd-only --print0 --limit 10000 2>/dev/null
+            # Only pass Atuin records to fzf once the search has succeeded.
+            if command -v atuin &>/dev/null &&
+                records=$(atuin search --cmd-only --print0 --limit 10000 2>/dev/null); then
+                print -rn -- "$records"
             else
                 zmodload zsh/parameter || return 1
-                local event
                 for event in ${(Onk)history}; do
                     print -rn -- "${history[$event]}"$'\0'
                 done

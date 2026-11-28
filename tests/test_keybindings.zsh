@@ -37,6 +37,18 @@ else
     t_skip "fzf bindings" "fzf not visible in sandbox"
 fi
 
+typeset failed_fzf="$(make_sandbox_home)"
+make_stub "$failed_fzf/tools" fzf 'exit 7'
+print -r -- 'path=("$HOME/tools" $path)' > "$failed_fzf/.zshrc.early.local"
+out=$(run_sandbox_zsh "$failed_fzf" '
+    print -r -- "INIT_STATUS=${_SHELL_INIT_STATUS[$SHELL_CACHE_DIR/fzf-init.zsh]}"
+    bindkey -M viins "^T"
+    bindkey -M viins "^[c"
+' 2>/dev/null)
+assert_contains "$out" 'INIT_STATUS=1' "the fzf init failure is recorded"
+assert_not_contains "$out" '"^T" fzf-file-widget' "^T is left alone when fzf did not register its file widget"
+assert_not_contains "$out" '"^[c" fzf-cd-widget' "Alt-C is left alone when fzf did not register its directory widget"
+
 # Pin the noisy-startup case even on hosts where a real agent is available.
 typeset noisy="$(make_sandbox_home)"
 make_stub "$noisy/tools" fzf

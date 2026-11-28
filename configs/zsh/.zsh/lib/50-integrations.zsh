@@ -222,11 +222,8 @@ setup_integrations() {
     # Invalidator paths come from zsh's $commands hash — $(command -v x)
     # forks a subshell per lookup even though command is a builtin.
 
-    # fzf keybindings/completion. Sourced here (cached) rather than in
-    # 45-keybindings: bindkey happily binds widget names before the widgets
-    # exist, so only the ^R override order at the bottom of this file
-    # matters. fzf's own script binds ^R in viins/vicmd; the override after
-    # setup_integrations() puts atuin-fzf-history and redo back on top.
+    # fzf keybindings and completion. The bindings below run after the
+    # cached init so they can check which widgets it registered.
     if command -v fzf &>/dev/null; then
         _init_from_cache "$SHELL_CACHE_DIR/fzf-init.zsh" \
             'fzf --zsh' "$commands[fzf]"
@@ -291,6 +288,10 @@ setup_zoxide() {
 
 setup_integrations
 setup_zoxide
+
+# fzf can be on PATH even when its init fails to register widgets.
+(( ${+widgets[fzf-file-widget]} )) && bindkey -M viins '^T' fzf-file-widget
+(( ${+widgets[fzf-cd-widget]} )) && bindkey -M viins '^[c' fzf-cd-widget
 
 # Register atuin-fzf-history as a ZLE widget. The function body is autoloaded
 # from $SHELL_FUNCTIONS_DIR on first ^R press. Binding the widget requires

@@ -508,13 +508,6 @@ assert_contains "$out" INFO_PRESERVED "failed startup does not replace agent inf
 # real forwarded login on the test machine cannot be adopted, and the stub
 # dir is prepended inside the shell (.zshenv demotes an env-level prepend
 # below the real ssh-agent).
-_t_drain() {
-    local fd
-    while zsocket -a "$1" 2>/dev/null; do
-        fd=$REPLY
-        exec {fd}>&-
-    done
-}
 if [[ -n "$T_AGENT_SOCK" ]]; then
     typeset fwd="$T_SCRATCH/fwd" login_sock='' other_sock=''
     typeset -i login_fd=0 other_fd=0 login_drain=0 other_drain=0
@@ -522,11 +515,11 @@ if [[ -n "$T_AGENT_SOCK" ]]; then
     login_sock="$fwd/s.a.sshd.login"
     other_sock="$fwd/s.b.sshd.other"
     zsocket -l "$login_sock"; login_fd=$REPLY
-    _t_drain "$login_fd" & login_drain=$!
+    _drain_test_socket "$login_fd" & login_drain=$!
     zsocket -l "$other_sock"; other_fd=$REPLY
     # Forked with login_fd open: without closing that copy, this job would
     # keep the login's listener up after the login ends below.
-    { exec {login_fd}>&-; _t_drain "$other_fd"; } & other_drain=$!
+    { exec {login_fd}>&-; _drain_test_socket "$other_fd"; } & other_drain=$!
     sb="$(make_sandbox_home)"
     # Without the 1Password sockets the real agent logic runs.
     rm -f "$sb/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" "$sb/.1password/agent.sock"
@@ -551,8 +544,7 @@ if [[ -n "$T_AGENT_SOCK" ]]; then
         "a pane that inherited the local agent path moves to the live link (regression)"
 
     # The login behind the link ends; its socket file stays behind, dead.
-    # The other login is still up, so the boot finds a live link and the
-    # sandbox never touches the harness dummy again (it is never drained).
+    # The other login is still up, so the boot finds a live link.
     kill "$login_drain" 2>/dev/null; wait "$login_drain" 2>/dev/null
     exec {login_fd}>&-
     # Make it the newest file: the scan goes newest first, so it reaches the
@@ -577,6 +569,18 @@ if [[ -n "$T_AGENT_SOCK" ]]; then
         "a dead link is repaired from another login still alive, skipping the dead socket file (regression)"
     assert_contains "$out" "LOCAL=$sb/.ssh/ssh_auth_sock:$sb/.ssh/.ssh-agent-socket:$T_AGENT_STUBS/ssh-agent" \
         "with nothing forwarded the link parks on the (stubbed) local agent, still the one path panes export"
+
+    sb="$(make_sandbox_home)"
+    rm -f "$sb/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+    ln -snf "$login_sock" "$sb/.1password/agent.sock"
+    print -r -- 'export SSH_AUTH_SOCK="$LIVE_AGENT_SOCK"' > "$sb/.zshrc.early.local"
+    out=$(run_sandbox_zsh "$sb" '
+        [[ -S "$ONEPASSWORD_SOCKET_LINUX" ]] && print -r -- ONEPASSWORD_SOCKET_EXISTS
+        print -r -- "AGENT=$SSH_AUTH_SOCK"
+    ' LIVE_AGENT_SOCK="$other_sock" 2>/dev/null)
+    assert_contains "$out" ONEPASSWORD_SOCKET_EXISTS "the dead 1Password socket file is still present"
+    assert_contains "$out" "AGENT=$other_sock" "a stale 1Password socket does not mask a working agent"
+
     kill "$other_drain" 2>/dev/null; wait "$other_drain" 2>/dev/null
     exec {other_fd}>&-
 else
