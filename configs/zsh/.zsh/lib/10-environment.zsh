@@ -92,10 +92,15 @@ setup_environment() {
     # Lazy: compute JAVA_HOME on first reference instead of every shell start
     # (the resolve-javac subshell chain was 4-5ms). First `java` / `javac` /
     # `gradle` / etc. invocation triggers the real export; subsequent calls
-    # see the populated env.
+    # see the populated env. Keep the wrappers if no compiler is on PATH yet.
     local _cmd
     for _cmd in java javac gradle mvn sbt; do
-        eval "$_cmd() { _java_home_lazy; unfunction java javac gradle mvn sbt 2>/dev/null; command $_cmd \"\$@\"; }"
+        eval "$_cmd() {
+            if _java_home_lazy; then
+                unfunction java javac gradle mvn sbt 2>/dev/null
+            fi
+            command $_cmd \"\$@\"
+        }"
     done
     _java_home_lazy() {
         # Respect a JDK selected by the user or a project environment.

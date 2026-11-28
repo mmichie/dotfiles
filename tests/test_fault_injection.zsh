@@ -143,8 +143,8 @@ fi
 sb="$(make_sandbox_home)"
 typeset fpdir="$sb/extra-functions"
 mkdir -p "$fpdir"
-# Backdate the dir: mtime has one-second granularity, so a dir stamped in
-# the same second the new file lands would hide the change.
+# Backdate the dir to exercise a whole-second mtime change. The review
+# regression suite separately covers a change within the same second.
 touch -t 200001010000 "$fpdir"
 typeset zdot="$T_SCRATCH/compfp-zdot"
 mkdir -p "$zdot"

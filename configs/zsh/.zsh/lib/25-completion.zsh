@@ -54,12 +54,13 @@ _setup_compinit_cache() {
     # fpaths whose element boundaries merely shifted. Computed once and reused
     # for the write below — the compare and the sidecar must never disagree.
     # Unreadable or missing dirs stamp a fixed placeholder: stable across
-    # boots, and no mtime can collide with it.
+    # boots, and no mtime can collide with it. Include fractional seconds
+    # so a completion installed in the same second still invalidates the dump.
     _fpath_stamps=()
     _fpath_dirs=()
     for _fpath_dir in $fpath; do
         _fpath_dirs+=("${_fpath_dir:A}")
-        zstat -A _fpath_mtime +mtime -- "$_fpath_dir" 2>/dev/null || _fpath_mtime=(none)
+        zstat -A _fpath_mtime -F '%s.%N' +mtime -- "$_fpath_dir" 2>/dev/null || _fpath_mtime=(none)
         _fpath_stamps+=("$_fpath_dirs[-1]:$_fpath_mtime[1]")
     done
     _fpath_fingerprint="${(F)_fpath_stamps}"

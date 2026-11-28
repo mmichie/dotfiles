@@ -67,8 +67,14 @@ fpath=(
 # args. Skip *.zsh files (sourced explicitly elsewhere, if any).
 # Registered ahead of the module loop so modules can call these at source
 # time (90-banner.zsh calls tips).
+zmodload zsh/parameter
 for _fn in "$SHELL_FUNCTIONS_DIR"/*(N); do
     [[ "$_fn" == *.zsh ]] && continue
+    # autoload leaves existing function bodies in memory. Reset only a
+    # function loaded from this file, so a user definition still takes precedence.
+    if [[ "${functions_source[${_fn:t}]}" -ef "$_fn" ]]; then
+        unfunction "${_fn:t}"
+    fi
     autoload -Uz "${_fn:t}"
 done
 unset _fn
