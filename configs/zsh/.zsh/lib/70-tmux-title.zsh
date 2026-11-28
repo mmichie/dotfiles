@@ -16,30 +16,44 @@
 
 _tmux_title_push() {
     local pane_id="$1" window_id="$2" title="$3"
-    # Shell-local mirror of @priority_title so the per-command emoji preexec
-    # can check "is a title pinned?" without a tmux subprocess. Cross-pane
-    # pins are not visible here — accepted tradeoff for a fork-free hot path.
+    # Avoid even a tmux call when preexec runs in this shell. tmux checks
+    # the window's priority title for commands from other panes.
     typeset -g _TMUX_TITLE_PINNED=1
-    tmux set-option -t "$pane_id" -p @custom_title "$title"
-    tmux set-option -t "$window_id" -w @priority_title "$title"
-    tmux rename-window -t "$window_id" "$title"
-    tmux set-window-option -t "$window_id" automatic-rename off
+    tmux set-option -t "$pane_id" -p @custom_title "$title" \; \
+        set-option -t "$pane_id" -p @pinned_title "$title" \; \
+        set-option -t "$window_id" -w @priority_title "$title" \; \
+        set-option -t "$window_id" -w @priority_title_pane "$pane_id" \; \
+        rename-window -t "$pane_id" '#{@pinned_title}' \; \
+        set-window-option -t "$window_id" automatic-rename off
 }
 
 _tmux_title_pop() {
     local pane_id="$1" window_id="$2"
     unset _TMUX_TITLE_PINNED
     [[ -z "$pane_id" || -z "$window_id" ]] && return
-    tmux set-option -t "$pane_id" -p @custom_title ""
-    tmux set-option -t "$pane_id" -p @is_root ""
-    # Claude Code's hooks set this mark and its SessionEnd hook clears it, but
-    # a crashed or killed session never runs that hook.
-    tmux set-option -t "$pane_id" -p @claude_state ""
-    tmux set-option -t "$window_id" -w @priority_title ""
-    local dir_title=${PWD:t}
-    tmux set-option -t "$pane_id" -p @dir_title "$dir_title"
-    tmux rename-window -t "$window_id" "$dir_title"
-    tmux set-window-option -t "$window_id" automatic-rename on
+
+    # P: loops over panes in this window. First choose a surviving pane in
+    # pane order, then read only that pane's title.
+    local next_pane='#{s/ .*//:#{P:#{?#{!=:#{@pinned_title},},#{pane_id} ,}}}'
+    local next_title='#{P:#{?#{==:#{pane_id},#{@priority_title_pane}},#{@pinned_title},}}'
+    local restore="set-option -Fw -t $window_id @priority_title_pane '$next_pane' ; \
+        set-option -Fw -t $window_id @priority_title '$next_title' ; \
+        rename-window -t $window_id '#{@priority_title}'"
+    local clear="set-option -uw -t $window_id @priority_title ; \
+        set-option -uw -t $window_id @priority_title_pane ; \
+        rename-window -t $pane_id \"#{@dir_title}\" ; \
+        set-window-option -t $window_id automatic-rename on"
+    local owner="#{==:#{@priority_title_pane},$pane_id}"
+
+    # Clear pane state even when another pane owns the window title. Keep
+    # the owner check and handoff in tmux's command queue.
+    tmux set-option -t "$pane_id" -p @custom_title "" \; \
+        set-option -t "$pane_id" -p @pinned_title "" \; \
+        set-option -t "$pane_id" -p @is_root "" \; \
+        set-option -t "$pane_id" -p @claude_state "" \; \
+        set-option -t "$pane_id" -p @dir_title "${PWD:t}" \; \
+        if-shell -F -t "$window_id" "#{&&:$owner,#{!=:$next_pane,}}" "$restore" \; \
+        if-shell -F -t "$window_id" "#{&&:$owner,#{==:$next_pane,}}" "$clear"
 }
 
 # Run a command with a pinned tmux title. Captures pane_id/window_id,

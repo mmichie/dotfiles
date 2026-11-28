@@ -38,7 +38,7 @@ setup_eza() {
     alias ltt='eza --tree --level=3 --icons'
     alias lttt='eza --tree --level=4 --icons'
     alias l='eza --long --header --icons --git --group-directories-first'
-    alias l.='eza --long --header --icons --git --all --group-directories-first .*'
+    alias l.='_ls_dotfiles'
 
     # Simple alias for the common pattern
     alias lstr='eza --long --all --sort=modified --reverse'
@@ -54,6 +54,12 @@ setup_eza() {
     # Git-specific aliases
     alias lg='eza --long --header --icons --git --git-ignore'
     alias lsg='eza --long --header --icons --git --git-ignore --sort=size'
+}
+
+_ls_dotfiles() {
+    local -a dotfiles=(.*(N))
+    (( ${#dotfiles} )) || return 0
+    eza --long --header --icons --git --all --group-directories-first "${dotfiles[@]}" "$@"
 }
 
 # GNU-ls muscle memory: translate short-flag clusters (ls -altr, -lt, -lS,
@@ -141,6 +147,11 @@ _ls_gnu_to_eza() {
 _ls_command() {
     local -a reply
     if _ls_gnu_to_eza "$@"; then
+        # eza can read filenames from a pipe when no operand is present.
+        # Use ls's default directory unless stdin was explicitly requested.
+        if (( ! ${reply[(Ie)--]} && ! ${reply[(Ie)--stdin]} )); then
+            reply+=(-- .)
+        fi
         eza --group-directories-first --icons "${reply[@]}"
     elif (( $+commands[gls] )); then
         command gls --color=auto "$@"

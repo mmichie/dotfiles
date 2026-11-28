@@ -132,6 +132,35 @@ assert_eq "$out" "ls CLICOLOR=1 -lG" "without gls, macOS falls back to BSD ls wi
 out=$(zsh --no-globalrcs -f "$inner" "$ZSH_CONF" "$lsplain" linux-gnu -lG 2>&1)
 assert_eq "$out" "ls CLICOLOR= --color=auto -lG" "without gls, Linux falls back to its own ls with --color"
 
+if have eza; then
+    typeset listing="$T_SCRATCH/listing"
+    mkdir -p "$listing"
+    : > "$listing/visible-entry"
+    inner="$T_SCRATCH/ls_stdin.zsh"
+    cat > "$inner" <<'EOF'
+source "$1/.zsh/lib/35-ls.zsh"
+cd "$2"
+eza --version >/dev/null || exit 1
+print -r -- 'absent-stdin-entry' | ls
+print -r -- "LS_RC=$?"
+print -r -- 'visible-entry' | ls --stdin
+print -r -- "STDIN_RC=$?"
+( l. ) > "$3" 2>&1
+print -r -- "EMPTY_DOTFILES_RC=$?"
+[[ ! -s "$3" ]] && print -r -- EMPTY_DOTFILES_OUTPUT
+: > .hidden-entry
+l.
+EOF
+    out=$(zsh --no-globalrcs -f "$inner" "$ZSH_CONF" "$listing" "$T_SCRATCH/empty-dotfiles.log" 2>&1)
+    assert_contains "$out" $'visible-entry\nLS_RC=0' "ls without an operand lists the current directory with piped stdin"
+    assert_contains "$out" $'visible-entry\nSTDIN_RC=0' "ls --stdin can still read filenames explicitly"
+    assert_contains "$out" "EMPTY_DOTFILES_RC=0" "l. succeeds when the directory has no dotfiles"
+    assert_contains "$out" EMPTY_DOTFILES_OUTPUT "l. prints nothing when the directory has no dotfiles"
+    assert_contains "$out" ".hidden-entry" "l. still lists dotfiles when present"
+else
+    t_skip "eza listing with piped input and empty dotfile glob" "eza not in PATH"
+fi
+
 # ── 40-clipboard: backends ────────────────────────────────────────────
 # clipcopy and clippaste start as stubs that detect the backend on first
 # use. Each case puts one session's tools on PATH (plus cat, which the copy

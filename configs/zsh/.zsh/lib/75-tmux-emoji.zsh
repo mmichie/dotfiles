@@ -201,7 +201,8 @@ _tmux_emoji_preexec() {
     local emoji="${TMUX_EMOJI_MAP[$base_cmd]}"
 
     if [[ -n "$emoji" && "$base_cmd" != "ssh" && "$base_cmd" != "claude" ]]; then
-        tmux set-option -p @custom_title "$emoji $base_cmd" \; rename-window "$emoji $base_cmd"
+        tmux set-option -p @custom_title "$emoji $base_cmd" \; \
+            if-shell -F '#{==:#{@priority_title},}' 'rename-window "#{@custom_title}"'
     fi
 }
 

@@ -181,7 +181,7 @@ _tmux_emoji_preexec 'claude --resume'
 _TMUX_TITLE_PINNED=1 _tmux_emoji_preexec 'nvim pinned.md'
 EOF
 out=$(zsh --no-globalrcs -f "$inner" "$ZSH_CONF" 2>&1)
-assert_eq "$out" "TMUX_CALL set-option -p @custom_title 📝 nvim ; rename-window 📝 nvim" \
+assert_eq "$out" 'TMUX_CALL set-option -p @custom_title 📝 nvim ; if-shell -F #{==:#{@priority_title},} rename-window "#{@custom_title}"' \
     "a mapped command titles the pane and window; ssh, claude and a pinned title are skipped"
 
 # ── _refresh_cache (lib/50-integrations.zsh) ─────────────────────────

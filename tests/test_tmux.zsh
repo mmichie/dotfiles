@@ -144,6 +144,43 @@ assert_eq "$(tm display -p -t "$twin" "$(tm show -gv set-titles-string)")" "X fl
     "terminal title drops the window name's #[] styles"
 tm kill-window -t "$twin"
 
+# Two independent shell panes share one window name and priority title.
+typeset title_probe
+title_probe=$(
+    unset TMUX TMUX_PANE
+    tmux() { command tmux -u -L "$SOCK" "$@"; }
+    source "$ZSH_CONF/.zsh/lib/70-tmux-title.zsh"
+    source "$ZSH_CONF/.zsh/lib/75-tmux-emoji.zsh"
+    pin_window=$(tmux new-window -P -F '#{window_id}')
+    first_pane=$(tmux display-message -p -t "$pin_window" '#{pane_id}')
+    second_pane=$(tmux split-window -t "$first_pane" -P -F '#{pane_id}')
+    window_state() { tmux display-message -p -t "$pin_window" '#{window_name}/#{@priority_title}'; }
+
+    _tmux_title_push "$first_pane" "$pin_window" 'SSH host-A'
+    ( unset _TMUX_TITLE_PINNED; TMUX=test _tmux_emoji_preexec 'nvim notes.md' )
+    print -r -- "OTHER_COMMAND=$(window_state)"
+    _tmux_title_push "$second_pane" "$pin_window" 'Claude project-B'
+    _tmux_title_pop "$first_pane" "$pin_window"
+    print -r -- "OLDER_EXIT=$(window_state)"
+
+    _tmux_title_push "$first_pane" "$pin_window" 'SSH host-A'
+    _tmux_title_pop "$first_pane" "$pin_window"
+    print -r -- "NEWER_EXIT=$(window_state)"
+    _tmux_title_pop "$second_pane" "$pin_window"
+    print -r -- "LAST_EXIT=$(tmux display-message -p -t "$pin_window" '#{@priority_title}')"
+    TMUX=test _tmux_emoji_preexec 'nvim notes.md'
+    print -r -- "UNPINNED_COMMAND=$(window_state)"
+    tmux kill-window -t "$pin_window"
+)
+assert_contains "$title_probe" "OTHER_COMMAND=SSH host-A/SSH host-A" \
+    "a mapped command in another pane leaves a pinned window title intact"
+assert_contains "$title_probe" "OLDER_EXIT=Claude project-B/Claude project-B" \
+    "exiting an older pane's wrapper preserves the newer pane's title"
+assert_contains "$title_probe" "NEWER_EXIT=Claude project-B/Claude project-B" \
+    "exiting the newest wrapper restores the remaining pane's title"
+assert_contains "$title_probe" $'LAST_EXIT=\n' "exiting the final wrapper clears the priority title"
+assert_contains "$title_probe" "UNPINNED_COMMAND=📝 nvim/" "a mapped command still titles an unpinned window"
+
 # dwm's chips: where dwm-chips is installed (the VM), the focus hooks run it
 # with the server's socket; elsewhere they aren't installed at all.
 if ! have dwm-chips; then
