@@ -94,7 +94,7 @@ curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix 
 #    ssh-agent" from .zsh/lib/80-ssh.zsh.
 sudo apt-get update && sudo apt-get install -y zsh openssh-client
 
-# 3. Clone
+# 3. Clone (macOS/Linux; the NixOS VM uses /nix-config, as described in README)
 # --recurse-submodules matters: flake.nix sets `inputs.self.submodules = true`,
 #    so the vendored tmux plugins have to be present or the flake will not
 #    evaluate. bootstrap.sh initializes them too, if you forget.
@@ -122,6 +122,8 @@ sudo nix run nix-darwin -- switch --flake .#mims-mbp
 
 # Linux:
 nix run home-manager -- switch --flake .#mim@linux
+
+# NixOS VM: follow the separate /nix-config setup in README.md.
 ```
 
 ### Development Commands

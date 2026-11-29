@@ -53,6 +53,7 @@ rc-drift:
     #!/usr/bin/env bash
     set -euo pipefail
     cd {{justfile_directory()}}
+    if ! git rev-parse --show-toplevel >/dev/null 2>&1; then exit 0; fi
     rc=(configs/zsh/.zshrc configs/zsh/.zprofile configs/zsh/.zshenv)
     if ! git diff --quiet HEAD -- "${rc[@]}"; then
         echo "warning: shell rc files differ from HEAD; if you did not make these edits, an installer did:"
@@ -130,17 +131,19 @@ sckrec:
 vm-build:
     nix build .#nixosConfigurations.vm-aarch64.config.system.build.toplevel
 
-# backup.tar.gz* stays behind. /nix-config is not a git checkout, so the VM
-# evaluates it as a path flake, and nix copies everything in that directory,
-# ignored files included, into the world-readable store.
-# Copy local config to VM and apply NixOS rebuild (requires VM to be running)
+# Stage only Git-tracked files, including submodule contents. /nix-config is
+# synced without .git, so Nix copies its whole tree into the readable store.
+# Copy local config to VM and apply NixOS rebuild (requires VM to be running).
 vm-switch:
-    rsync -av --rsync-path="sudo rsync" \
-        --exclude='.git/' \
-        --exclude='result' \
-        --exclude='backup.tar.gz*' \
-        . vm:/nix-config
-    ssh vm "sudo nixos-rebuild switch --flake /nix-config#vm-aarch64"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{justfile_directory()}}
+    stage=$(mktemp -d)
+    trap 'rm -rf "$stage"' EXIT
+    git ls-files --cached --recurse-submodules -z \
+        | rsync -a -0 --files-from=- ./ "$stage/"
+    rsync -av --delete --rsync-path="sudo rsync" "$stage/" vm:/nix-config/
+    ssh vm "sudo chown -R mim /nix-config && sudo nixos-rebuild switch --flake /nix-config#vm-aarch64"
 
 # Write the VM desktop's colours (hosts/vm-aarch64/palette.nix) into the configs
 # linked live from configs/: rofi's, eww's and dunst's. dwm, slstatus and tabbed
@@ -168,10 +171,14 @@ palette:
 secrets-backup:
     #!/usr/bin/env bash
     set -euo pipefail
+    umask 077
     cd {{justfile_directory()}}
     out=backup.tar.gz
     tmp="$out.tmp"
     trap 'rm -f "$tmp"' EXIT
+    for archive in "$out" "$out.prev"; do
+        if [ -f "$archive" ]; then chmod 600 "$archive"; fi
+    done
 
     # The age key leads: it is the ROOT OF TRUST. .gam is the one optional
     # member — the directory only exists once gam has run on this machine.

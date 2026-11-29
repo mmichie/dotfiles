@@ -28,8 +28,10 @@ curl -sSf -L https://install.determinate.systems/nix | sh -s -- install
 #    prints "command not found: ssh-agent" from .zsh/lib/80-ssh.zsh.
 sudo apt-get update && sudo apt-get install -y zsh openssh-client
 
-# 3. Clone
-git clone https://github.com/mmichie/dotfiles ~/src/dotfiles
+# 3. Clone. On the NixOS VM, use /nix-config so ~/src can link to
+#    the Mac's shared directory. See the VM setup section below.
+# macOS/Linux:
+git clone --recurse-submodules https://github.com/mmichie/dotfiles ~/src/dotfiles
 cd ~/src/dotfiles
 
 # 4. Restore secrets, BEFORE the first switch and before opening a new shell.
@@ -50,8 +52,7 @@ sudo nix run nix-darwin -- switch --flake .#mims-mbp
 # Linux
 nix run home-manager -- switch --flake .#mim@linux
 
-# NixOS VM (after minimal NixOS install in UTM)
-sudo nixos-rebuild switch --flake ~/src/dotfiles#vm-aarch64
+# NixOS VM: follow the separate clone and apply steps below.
 ```
 
 After the initial bootstrap, apply changes with:
@@ -206,25 +207,27 @@ A full NixOS dev environment running DWM, inside [UTM](https://mac.getutm.app) o
 5. Clone and apply:
 
 ```bash
-git clone https://github.com/mmichie/dotfiles ~/src/dotfiles
-cd ~/src/dotfiles
+sudo install -d -o "$USER" -g "$(id -gn)" /nix-config
+git clone --recurse-submodules https://github.com/mmichie/dotfiles /nix-config
+cd /nix-config
 sudo nixos-rebuild switch --flake .#vm-aarch64
+sudo chown -R mim /nix-config
 # Reboot — DWM + full dev environment ready
 ```
 
 ### Daily use
 
-`just switch` auto-detects NixOS via `/etc/NIXOS`. To apply changes from your Mac without SSHing in manually:
+Run `just switch` from `/nix-config` for changes made in the VM. To apply changes from your Mac without SSHing in manually:
 
 ```bash
-just vm-switch   # rsyncs local config to /nix-config on the VM and rebuilds
+just vm-switch   # syncs tracked files to /nix-config on the VM and rebuilds
 ```
 
 The VM announces itself as `vm-aarch64.local`, which is what the `vm` SSH alias points at. A newly installed VM has new host keys, and `ssh vm` refuses it until they are pinned: replace the `vm-aarch64.local` lines in `configs/ssh/known_hosts.pinned` with the output of `ssh-keyscan -t ed25519,rsa vm-aarch64.local`.
 
 What UTM provides to the guest:
 
-- **Shared directory**: every directory shared with the VM appears under `/mnt/utm`. `~/src` is linked to `/mnt/utm/src` when it does not already exist.
+- **Shared directory**: every directory shared with the VM appears under `/mnt/utm`. `~/src` links to `/mnt/utm/src`; the VM configuration lives separately at `/nix-config`.
 - **Clipboard**: shared with macOS in both directions.
 - **Display**: the guest follows the size of the UTM window, full screen included (**Dynamic Resolution**, on by default).
 - **Keyboard**: Command is DWM's `Mod`. AeroSpace binds the same `cmd-*` chords and would take them first, so its config drops to an empty binding mode while a VM window has focus. Shortcuts macOS itself owns (Command+Tab, Command+H and the like) are separate: UTM's **Capture input automatically when entering full screen** setting is the switch for sending those to the guest.
