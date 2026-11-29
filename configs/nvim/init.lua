@@ -119,7 +119,7 @@ autocmd("BufWritePre", {
     callback = function()
         if trim_exclude[vim.bo.filetype] then return end
         local save_cursor = vim.fn.getpos(".")
-        vim.cmd([[%s/\s\+$//e]])
+        vim.cmd([[keeppatterns %s/\s\+$//e]])
         vim.fn.setpos(".", save_cursor)
     end,
 })
