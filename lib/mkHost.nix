@@ -46,6 +46,7 @@ let
     ../modules/home/packages-core.nix
     ../modules/home/shell.nix
     ../modules/home/git.nix
+    ../modules/home/ssh.nix
     ../modules/home/editor.nix
     ../modules/home/terminal.nix
   ];
