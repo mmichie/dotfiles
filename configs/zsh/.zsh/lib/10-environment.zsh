@@ -124,9 +124,6 @@ setup_environment() {
         export JAVA_HOME="${javac_bin:h:h}"
     }
 
-    # ── Claude Code ──────────────────────────────────────────────
-    export CLAUDE_CODE_EFFORT_LEVEL="max"
-
     # ── Chevron (daily-drive opt-ins) ────────────────────────────
     # CHEVRON_HISTORY=1 (default): preexec/precmd publish command-
     #   lifecycle events to chevrond → SQLite commands log.
