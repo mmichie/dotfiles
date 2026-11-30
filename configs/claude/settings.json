@@ -132,7 +132,7 @@
       "mcp__intu__workstream_page"
     ]
   },
-  "model": "opus",
+  "model": "fable",
   "hooks": {
     "UserPromptSubmit": [
       {
