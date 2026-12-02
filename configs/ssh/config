@@ -45,6 +45,13 @@ Host *
     #   ssh -o PasswordAuthentication=yes host
     PasswordAuthentication no
     KbdInteractiveAuthentication no
+    # Post-quantum hybrid key exchange only. macOS's /etc/ssh/crypto.conf
+    # prepends ecdh-sha2-nistp256 (KexAlgorithms ^...), so without this
+    # github.com negotiated P-256. The user config is read first and the
+    # first value wins, which overrides Apple's list. No classical fallback:
+    # for an old server, pass -o KexAlgorithms=+curve25519-sha256 once and
+    # upgrade it.
+    KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512
     # Host keys for the named hosts above are pinned in known_hosts.pinned
     # (configs/ssh, linked by home-manager). ssh reads every file listed and
     # writes new keys to the first, so accept-new still learns unlisted hosts

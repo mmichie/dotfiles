@@ -61,6 +61,15 @@ for h in "${named_hosts[@]}" example.invalid; do
     assert_eq "$(sg "$h" identitiesonly)" "yes" "$h: IdentitiesOnly (only the configured key is offered)"
 done
 
+# ── Key exchange: post-quantum hybrids only ──────────────────────────
+# Bug: macOS's /etc/ssh/crypto.conf prepends ecdh-sha2-nistp256, so
+# github.com negotiated P-256. -F skips the system config, so this pins the
+# value we set; the user config is read first, so it wins over Apple's.
+for h in "${named_hosts[@]}" example.invalid; do
+    assert_eq "$(sg "$h" kexalgorithms)" "mlkem768x25519-sha256,sntrup761x25519-sha512" \
+        "$h: only post-quantum hybrid key exchange"
+done
+
 # ── Agent forwarding: named hosts only ───────────────────────────────
 assert_eq "$(sg example.invalid forwardagent)" "no" "unnamed host: no agent forwarding by default"
 assert_eq "$(sg wintermute forwardagent)" "yes"     "wintermute: agent forwarding on (git over ssh from the box)"
