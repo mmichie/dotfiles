@@ -9,11 +9,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1796267529,
-        "narHash": "sha256-rZgpPyHUfEHrKsHvEOI3eYEqE/zspFMWt0bhp24aZjo=",
+        "lastModified": 1796270004,
+        "narHash": "sha256-TcnkBXZsKIaqFDjCGgoFLu9ie2x9mZQV5wloG7wMYv0=",
         "owner": "shiprock",
         "repo": "chevron",
-        "rev": "e5aa80fd1d7e65531595a337e0fb082ea74a74f8",
+        "rev": "0cb140e8c6ba7a2eea66941fef5c31bb2b2b0f56",
         "type": "github"
       },
       "original": {
